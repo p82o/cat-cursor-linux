@@ -16,7 +16,7 @@ from .look import Look
 from .follower import Follower, MouseSample
 from .maths import V2, frac
 from .model import Model
-from .platform_linux import LayerShellHelper, PointerTracker, is_wayland, xwayland
+from .platform_linux import LayerShellHelper, PointerTracker, is_gnome, is_wayland, xwayland
 from .pose import Act
 from .powers import Powers
 from .renderer import Renderer
@@ -176,22 +176,25 @@ class OverlaySurface(QWidget):
             | Qt.WindowType.WindowTransparentForInput
             | Qt.WindowType.WindowDoesNotAcceptFocus
         )
-        if xwayland():
+        on_xwayland = xwayland()
+        if on_xwayland:
             # GNOME has no layer-shell: an X11 window the window manager leaves alone stays on top,
             # lets clicks through and stays out of Alt+Tab.
             flags |= Qt.WindowType.X11BypassWindowManagerHint
         self.setWindowFlags(flags)
         self.setWindowTitle("Cat Cursor Overlay")
 
-        g = screen.geometry()
-        self.setGeometry(g)
+        # Mutter treats a monitor-sized override-redirect window as fullscreen
+        # and hides the top bar. Leave one logical pixel free at the bottom.
+        self._bottom_inset = 1 if on_xwayland and is_gnome() else 0
+        self.sync_geometry()
         self.winId()
         if is_wayland():
             LayerShellHelper.configure_overlay(self.windowHandle(), screen)
             self.setMask(QRegion())
 
     def sync_geometry(self) -> QRect:
-        g = self.target_screen.geometry()
+        g = self.target_screen.geometry().adjusted(0, 0, 0, -self._bottom_inset)
         if self.geometry() != g:
             self.setGeometry(g)
         return g
